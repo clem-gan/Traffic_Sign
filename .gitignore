@@ -1,0 +1,11 @@
+# 数据集（约 46G）。datasets/TT100K/TT100K.yaml 已被跟踪，不受本规则影响。
+/datasets/
+
+# 训练输出
+/runs/
+
+# Codex / 本地工具配置
+/.codex/
+
+# Python 字节码缓存
+__pycache__/
