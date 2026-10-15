@@ -23,12 +23,12 @@ from PIL import Image
 
 # 原始 TT100K 数据
 SRC_ROOT = Path(
-    r"E:\Code\Python\Traffic_Sign\datasets\TT100K\data"
+    r"/datasets/TT100K/data"
 )
 
 # 输出 TT100K-45
 DST_ROOT = Path(
-    r"E:\Code\Python\Traffic_Sign\datasets\TT100K-45"
+    r"/datasets/TT100K-45"
 )
 
 # 原始标注

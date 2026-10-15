@@ -8,7 +8,7 @@ import shutil
 # ============================================================
 
 # TT100K-45 数据集根目录
-DATASET_ROOT = Path(r"E:\Code\Python\Traffic_Sign\datasets\TT100K-45")
+DATASET_ROOT = Path(r"/datasets/TT100K-45")
 
 # 原始训练集
 TRAIN_IMAGE_DIR = DATASET_ROOT / "images" / "train"
