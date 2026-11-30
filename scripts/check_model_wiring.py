@@ -124,15 +124,15 @@ def inspect(model_path, imgsz, expect_eca=None, expect_channels=None):
     else:
         print("幽灵层            : 无")
 
-    # 3) ECA 概况
-    eca_idx = [idx for idx, mod in enumerate(modules) if type(mod).__name__ == "ECA"]
-    print(f"ECA 层            : {eca_idx}")
+    # 3) ECA / ECARes 概况
+    eca_idx = [idx for idx, mod in enumerate(modules) if type(mod).__name__ in ("ECA", "ECARes")]
+    print(f"ECA/ECARes 层     : {eca_idx}")
     for idx in eca_idx:
         k = tuple(modules[idx].conv.kernel_size)
         p = sum(x.numel() for x in modules[idx].parameters())
-        print(f"    layer {idx:>3}: kernel_size={k} params={p}")
+        print(f"    layer {idx:>3} ({type(modules[idx]).__name__}): kernel_size={k} params={p}")
     if expect_eca is not None and len(eca_idx) != expect_eca:
-        problems.append(f"ECA 层数 {len(eca_idx)} != 期望 {expect_eca}")
+        problems.append(f"ECA/ECARes 层数 {len(eca_idx)} != 期望 {expect_eca}")
 
     # 4) Detect 输入通道数
     chs = [s[1] for s in detect_shapes if s]
@@ -157,7 +157,7 @@ def main():
     ap = argparse.ArgumentParser(description="模型结构 (wiring) 自检")
     ap.add_argument("--model", action="append", default=None, help="模型 yaml 路径，可重复指定")
     ap.add_argument("--imgsz", type=int, default=640, help="前向输入尺寸，默认 640")
-    ap.add_argument("--expect-eca", type=int, default=None, help="期望的 ECA 层数量")
+    ap.add_argument("--expect-eca", type=int, default=None, help="期望的 ECA/ECARes 层数量")
     ap.add_argument("--expect-channels", type=str, default=None, help="期望的 Detect 输入通道数，如 64,128,256")
     args = ap.parse_args()
 

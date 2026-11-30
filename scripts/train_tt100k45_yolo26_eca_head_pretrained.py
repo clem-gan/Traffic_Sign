@@ -1,3 +1,4 @@
+
 # -*- coding: utf-8 -*-
 """
 公平对比训练脚本：把 yolo26n.pt 的权重"按层对齐"灌进 yolo26-eca-head 模型后再训练
@@ -21,7 +22,10 @@ ultralytics 自带的 model.load() 是按"参数名"匹配的，遇到这种偏�
 用法：
     conda activate sign
     python scripts\train_tt100k45_yolo26_eca_head_pretrained.py --dry-run   # 只看迁移报告，不训练
-    python scripts\train_tt100k45_yolo26_eca_head_pretrained.py             # 正式训练
+    python scripts\train_tt100k45_yolo26_eca_head_pretrained.py             # 正式训练（默认 E3 eca_head）
+    python scripts\train_tt100k45_yolo26_eca_head_pretrained.py --model eca_skip --dry-run
+
+E4/E5/E6 有各自的薄启动脚本（train_tt100k45_e4_eca_head_res.py 等），超参完全一致。
 """
 
 from __future__ import annotations
@@ -42,16 +46,29 @@ from ultralytics.models.yolo.detect import DetectionTrainer  # noqa: E402
 from ultralytics.utils.patches import torch_load  # noqa: E402
 
 PROJECT = r"E:\Code\Python\Traffic_Sign"
-MODEL_YAML = rf"{PROJECT}\ultralytics\ultralytics\cfg\models\26\yolo26-eca-head.yaml"
+MODEL_DIR = rf"{PROJECT}\ultralytics\ultralytics\cfg\models\26"
 DATA_YAML = rf"{PROJECT}\datasets\TT100K-45\TT100K-45.yaml"
 PRETRAINED = rf"{PROJECT}\scripts\weights\yolo26n.pt"
-RUN_NAME = "tt100k45_yolo26n_eca_head"
+
+# 变体 -> (yaml 文件名, 默认输出目录名)。E3 为默认，保持旧脚本行为不变。
+VARIANTS = {
+    "eca_head": ("yolo26-eca-head.yaml", "tt100k45_yolo26n_eca_head"),            # E3
+    "eca_head_res": ("yolo26-eca-head-res.yaml", "tt100k45_yolo26n_eca_head_res"),  # E4
+    "eca_skip": ("yolo26-eca-skip.yaml", "tt100k45_yolo26n_eca_skip"),            # E5
+    "eca_skip_res": ("yolo26-eca-skip-res.yaml", "tt100k45_yolo26n_eca_skip_res"),  # E6
+}
+DEFAULT_VARIANT = "eca_head"
 
 
-def train_overrides(project=rf"{PROJECT}\runs\train", name=RUN_NAME, exist_ok=False):
+def variant_paths(variant):
+    yaml_name, run_name = VARIANTS[variant]
+    return rf"{MODEL_DIR}\{yaml_name}", run_name
+
+
+def train_overrides(model_yaml, project=rf"{PROJECT}\runs\train", name="run", exist_ok=False):
     """超参与 train_tt100k45_yolo26n.py / _eca.py 完全一致，只换了 model。"""
     return dict(
-        model=MODEL_YAML,
+        model=model_yaml,
         data=DATA_YAML,
         # 基本训练参数
         epochs=300,
@@ -129,14 +146,15 @@ def load_pretrained_module(path):
     return ckpt.get("ema") or ckpt["model"]
 
 
-def main(dry_run: bool = False, epochs: int | None = None, fraction: float | None = None, name: str | None = None):
+def main(dry_run: bool = False, epochs: int | None = None, fraction: float | None = None, name: str | None = None, variant: str = DEFAULT_VARIANT):
+    model_yaml, default_name = variant_paths(variant)
     # dry-run 时把 runs 目录指向临时目录，避免在项目里留下空跑目录
     if dry_run:
         overrides = train_overrides(
-            project=str(Path(tempfile.gettempdir()) / "ts_dryrun"), name="dryrun", exist_ok=True
+            model_yaml, project=str(Path(tempfile.gettempdir()) / "ts_dryrun"), name="dryrun", exist_ok=True
         )
     else:
-        overrides = train_overrides(name=name or RUN_NAME)
+        overrides = train_overrides(model_yaml, name=name or default_name)
         if epochs is not None:
             overrides["epochs"] = epochs
         if fraction is not None:
@@ -145,8 +163,8 @@ def main(dry_run: bool = False, epochs: int | None = None, fraction: float | Non
     trainer = DetectionTrainer(overrides=overrides)
     print(f"数据集类别数 nc = {trainer.data['nc']}")
 
-    # 1) 按数据集的 nc 构建 ECA 模型（与 DetectionTrainer.get_model 内部完全一致）
-    model = trainer.get_model(cfg=MODEL_YAML, weights=None, verbose=True)
+    # 1) 按数据集的 nc 构建模型（与 DetectionTrainer.get_model 内部完全一致）
+    model = trainer.get_model(cfg=model_yaml, weights=None, verbose=True)
 
     # 2) 按层对齐迁移预训练权重
     src = load_pretrained_module(PRETRAINED)
@@ -162,14 +180,14 @@ def main(dry_run: bool = False, epochs: int | None = None, fraction: float | Non
     print("=" * 78)
     print(f"源模型    : {PRETRAINED}")
     print(f"           {len(src.model)} 层 / {sum(p.numel() for p in src.parameters()):,} 参数")
-    print(f"目标模型  : {MODEL_YAML}")
+    print(f"目标模型  : {model_yaml}")
     print(f"           {len(model.model)} 层 / {sum(p.numel() for p in model.parameters()):,} 参数")
     print(f"层对齐    : {len(mapping)} 个源层 -> 目标层")
     print(f"新增层    : {[(i, type(model.model[i]).__name__) for i in unmapped]}")
     print(f"迁移张量  : {len(new_sd)} / {len(tgt_sd)}")
     zero = [(i, type(model.model[i]).__name__) for i in sorted(per_layer) if per_layer[i] == 0]
     zero += [(i, type(model.model[i]).__name__ + ' [新增层]') for i in unmapped]
-    print(f"未拿到预训练权重的层（预期 = 无参数的 Upsample/Concat + 新增的 ECA）: {sorted(zero)}")
+    print(f"未拿到预训练权重的层（预期 = 无参数的 Upsample/Concat + 新增的 ECA/ECARes）: {sorted(zero)}")
     print("逐层迁移张量数:")
     for tgt_i, src_i in sorted(mapping.items()):
         t = type(model.model[tgt_i]).__name__
@@ -177,15 +195,19 @@ def main(dry_run: bool = False, epochs: int | None = None, fraction: float | Non
 
     model.load_state_dict(new_sd, strict=False)
 
-    # 3) 抽查：确认迁移真的生效（第 0 层卷积、以及第一个 ECA 之后的层）
+    # 3) 抽查：确认迁移真的生效（第 0 层卷积、以及最后一个拿到权重的 C3k2，
+    #    它必然位于全部新增层之后，能证明索引偏移后的层也对齐了）
     import torch  # noqa: PLC0415
 
     ck0_tgt = model.model[0].conv.weight.detach()
     ck0_src = src.model[0].conv.weight.detach()
     same0 = torch.equal(ck0_tgt, ck0_src)
-    probe_tgt_i = 20          # 第一个 ECA 之后的 C3k2（源里是 19）
+    probe_tgt_i = next(
+        i for i in sorted(mapping, reverse=True)
+        if type(model.model[i]).__name__ == "C3k2" and f"model.{i}.cv1.conv.weight" in new_sd
+    )
     probe_key = f"model.{probe_tgt_i}.cv1.conv.weight"
-    same_probe = probe_key in new_sd and torch.equal(new_sd[probe_key], src.state_dict()[f"model.{mapping[probe_tgt_i]}.cv1.conv.weight"])
+    same_probe = torch.equal(new_sd[probe_key], src.state_dict()[f"model.{mapping[probe_tgt_i]}.cv1.conv.weight"])
     print(f"抽查 layer 0 卷积   与源一致: {same0}")
     print(f"抽查 layer {probe_tgt_i} 卷积  与源一致: {same_probe}")
 
@@ -205,12 +227,19 @@ def main(dry_run: bool = False, epochs: int | None = None, fraction: float | Non
     print(results)
 
 
-if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="方案A（检测头前 ECA）+ yolo26n.pt 预训练迁移训练")
+def run_cli(variant: str | None = None):
+    """命令行入口。variant 固定时（薄启动脚本）不再提供 --model 选项。"""
+    ap = argparse.ArgumentParser(description="ECA/ECARes 变体 + yolo26n.pt 预训练按层对齐迁移训练")
+    if variant is None:
+        ap.add_argument("--model", choices=sorted(VARIANTS), default=DEFAULT_VARIANT, help="模型变体（默认 eca_head，即 E3）")
     ap.add_argument("--dry-run", action="store_true", help="只做权重迁移与校验，不训练")
     ap.add_argument("--epochs", type=int, default=None, help="覆盖训练轮数（默认 300），冒烟测试用 1")
     ap.add_argument("--fraction", type=float, default=None, help="只用部分训练数据（如 0.02 做冒烟测试）")
-    ap.add_argument("--name", type=str, default=None, help="覆盖输出目录名（默认 tt100k45_yolo26n_eca_head）")
+    ap.add_argument("--name", type=str, default=None, help="覆盖输出目录名（默认取变体对应的目录名）")
     args = ap.parse_args()
     freeze_support()
-    main(args.dry_run, args.epochs, args.fraction, args.name)
+    main(args.dry_run, args.epochs, args.fraction, args.name, variant or args.model)
+
+
+if __name__ == "__main__":
+    run_cli()
