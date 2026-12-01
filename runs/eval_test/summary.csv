@@ -1,0 +1,6 @@
+﻿exp,desc,run_name,weights,precision,recall,f1,mAP50,mAP75,mAP50_95,preprocess_ms,infer_ms,postprocess_ms
+E1,TT100K-45 基线,tt100k45_yolo26n_baseline,E:\Code\Python\Traffic_Sign\runs\train\tt100k45_yolo26n_baseline\weights\best.pt,0.831299,0.740803,0.783447,0.811709,0.721096,0.604878,0.75,2.497,0.866
+E3,Head ECA,tt100k45_yolo26n_eca_head,E:\Code\Python\Traffic_Sign\runs\train\tt100k45_yolo26n_eca_head\weights\best.pt,0.820173,0.742385,0.779343,0.810931,0.725258,0.605817,0.687,2.478,0.816
+E4,Head ECARes,tt100k45_yolo26n_eca_head_res,E:\Code\Python\Traffic_Sign\runs\train\tt100k45_yolo26n_eca_head_res\weights\best.pt,0.815935,0.744704,0.778694,0.808435,0.717312,0.601889,0.654,2.471,0.792
+E5,Backbone ECA,tt100k45_yolo26n_eca_skip,E:\Code\Python\Traffic_Sign\runs\train\tt100k45_yolo26n_eca_skip\weights\best.pt,0.809941,0.746857,0.777121,0.802957,0.721634,0.598322,0.704,2.529,0.842
+E6,Backbone ECARes,tt100k45_yolo26n_eca_skip_res,E:\Code\Python\Traffic_Sign\runs\train\tt100k45_yolo26n_eca_skip_res\weights\best.pt,0.840898,0.742247,0.788499,0.819655,0.732327,0.611874,0.711,2.507,0.863

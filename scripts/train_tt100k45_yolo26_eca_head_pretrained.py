@@ -146,7 +146,15 @@ def load_pretrained_module(path):
     return ckpt.get("ema") or ckpt["model"]
 
 
-def main(dry_run: bool = False, epochs: int | None = None, fraction: float | None = None, name: str | None = None, variant: str = DEFAULT_VARIANT):
+def main(
+    dry_run: bool = False,
+    epochs: int | None = None,
+    fraction: float | None = None,
+    name: str | None = None,
+    variant: str = DEFAULT_VARIANT,
+    imgsz: int | None = None,
+    batch: int | None = None,
+):
     model_yaml, default_name = variant_paths(variant)
     # dry-run 时把 runs 目录指向临时目录，避免在项目里留下空跑目录
     if dry_run:
@@ -159,6 +167,10 @@ def main(dry_run: bool = False, epochs: int | None = None, fraction: float | Non
             overrides["epochs"] = epochs
         if fraction is not None:
             overrides["fraction"] = fraction
+    if imgsz is not None:
+        overrides["imgsz"] = imgsz
+    if batch is not None:
+        overrides["batch"] = batch
 
     trainer = DetectionTrainer(overrides=overrides)
     print(f"数据集类别数 nc = {trainer.data['nc']}")
@@ -227,7 +239,12 @@ def main(dry_run: bool = False, epochs: int | None = None, fraction: float | Non
     print(results)
 
 
-def run_cli(variant: str | None = None):
+def run_cli(
+    variant: str | None = None,
+    default_imgsz: int | None = None,
+    default_batch: int | None = None,
+    default_name: str | None = None,
+):
     """命令行入口。variant 固定时（薄启动脚本）不再提供 --model 选项。"""
     ap = argparse.ArgumentParser(description="ECA/ECARes 变体 + yolo26n.pt 预训练按层对齐迁移训练")
     if variant is None:
@@ -235,10 +252,12 @@ def run_cli(variant: str | None = None):
     ap.add_argument("--dry-run", action="store_true", help="只做权重迁移与校验，不训练")
     ap.add_argument("--epochs", type=int, default=None, help="覆盖训练轮数（默认 300），冒烟测试用 1")
     ap.add_argument("--fraction", type=float, default=None, help="只用部分训练数据（如 0.02 做冒烟测试）")
-    ap.add_argument("--name", type=str, default=None, help="覆盖输出目录名（默认取变体对应的目录名）")
+    ap.add_argument("--imgsz", type=int, default=default_imgsz, help="覆盖输入分辨率（默认 640）")
+    ap.add_argument("--batch", type=int, default=default_batch, help="覆盖 batch size（默认 8）")
+    ap.add_argument("--name", type=str, default=default_name, help="覆盖输出目录名（默认取变体对应的目录名）")
     args = ap.parse_args()
     freeze_support()
-    main(args.dry_run, args.epochs, args.fraction, args.name, variant or args.model)
+    main(args.dry_run, args.epochs, args.fraction, args.name, variant or args.model, args.imgsz, args.batch)
 
 
 if __name__ == "__main__":

@@ -6,15 +6,17 @@
 
 1. 从 TT100K 中整理出标注较充分的 **TT100K-45** 子集，建立可复现的检测基线；
 2. 在 YOLO26n 上实现 ECA / ECARes，并排查模型接线、预训练权重迁移和训练缓存问题；
-3. 完成 E0–E5 实验，记录每种方案的结果、训练状态和适用范围。
+3. 完成 E0–E6 实验，记录每种方案的结果、训练状态和适用范围。
 
-> 本仓库主要保存训练脚本和实验记录。数据集、本地 `ultralytics/` 源码、预训练权重和新增训练输出不随仓库分发；早期提交中保留的历史产物仅用于记录。
+> 本仓库保存训练脚本、实验记录及 `runs/` 中的训练与测试集评估产物。数据集、本地 `ultralytics/` 源码和预训练权重不随仓库分发。
 
 ---
 
 ## 1. 实验结果
 
 统一使用 `TT100K-45`、YOLO26n、640 输入分辨率。除 E0 外，训练超参和数据划分保持一致。
+
+### 1.1 验证集（val，610 张）结果
 
 | 实验 | 方案 | 初始化 | 参数量 | 实际轮数 | mAP50 | mAP50-95 | 状态 |
 |---|---|---|---:|---:|---:|---:|---|
@@ -23,18 +25,28 @@
 | E2 | backbone ECA | 随机初始化 | 4,893,659 | 300 | 0.7971 | 0.5966 | 接线错误 + 初始化不对等，无效对比 |
 | E3 | head ECA | 按层对齐迁移预训练 | 2,521,359 | 245 | 0.8122 | 0.5985 | 公平对比，无显著增益 |
 | E4 | head ECARes | 按层对齐迁移预训练 | 2,521,359 | 247 | 0.8113 | 0.5969 | 公平对比，无显著增益 |
-| E5 | backbone ECA | 按层对齐迁移预训练 | 2,521,359 | 300 | 0.8231 | **0.6099** | 训练跑满 300 轮，当前最佳 |
-| E6 | backbone ECARes | 按层对齐迁移预训练 | 2,521,359 | — | — | — | 已实现，待训练 |
+| E5 | backbone ECA | 按层对齐迁移预训练 | 2,521,359 | 300 | 0.8231 | 0.6099 | val 提升，但 test 泛化回落 |
+| E6 | backbone ECARes | 按层对齐迁移预训练 | 2,521,359 | 300 | 0.8239 | **0.6133** | val/test 均最佳 |
+
+### 1.2 官方测试集（test，3,071 张）统一评估
+
+使用 `scripts/eval_test_set.py` 对 E1、E3、E4、E5、E6 的 `best.pt` 在 3,071 张独立 test 集上统一评测（`imgsz=640`）：
+
+| 实验 | 方案 | Precision | Recall | F1 | mAP50 | 较 E1 | mAP75 | mAP50-95 | 较 E1 | 推理耗时 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| E1 | TT100K-45 基线 | 0.8313 | 0.7408 | 0.7834 | 0.8117 | 基准 | 0.7211 | 0.6049 | 基准 | 2.50 ms |
+| E3 | head ECA | 0.8202 | 0.7424 | 0.7793 | 0.8109 | -0.0008 | 0.7253 | 0.6058 | +0.0009 | 2.48 ms |
+| E4 | head ECARes | 0.8159 | 0.7447 | 0.7787 | 0.8084 | -0.0033 | 0.7173 | 0.6019 | -0.0030 | 2.47 ms |
+| E5 | backbone ECA | 0.8099 | 0.7469 | 0.7771 | 0.8030 | -0.0088 | 0.7216 | 0.5983 | -0.0066 | 2.53 ms |
+| **E6** | **backbone ECARes** | **0.8409** | 0.7422 | **0.7885** | **0.8197** | **+0.0079** | **0.7323** | **0.6119** | **+0.0070** | 2.51 ms |
 
 当前结论：
 
-- E1 是本项目的可靠基线，最佳 `mAP50-95 = 0.6030`。
-- **E5 是目前表现最好的方案**，`mAP50 = 0.8231`（+1.18%）、`mAP50-95 = 0.6099`（+0.0069），Recall 从 0.7297 提升到 0.7579。E5 训练跑满 300 轮未触发早停，最佳指标出现在第 293 轮。
-- E5 的领先不完全依赖最后 10 轮关闭 Mosaic：在第 268 轮（关闭 Mosaic 前）就已达到 `mAP50-95 = 0.6097`，高于 E1 的峰值 `0.6030`。
-- E3 相对 E1 的 `mAP50-95` 变化为 `-0.0045`，在当前验证集规模下属于随机波动范围。
-- E4 使用零初始化残差门控，第 1 轮指标恢复到基线附近，但最终指标没有超过基线。
-- E1、E3、E4、E5 的训练曲线均正常收敛，没有出现明显的验证损失失控。
-- 对比 E3（Head 端）和 E5（Backbone 端）：同一个 ECA 模块放在 Backbone skip 输出后、融合前的效果优于放在 Head 融合后、Detect 前，表明通道校准在更早位置介入可以更好地影响后续多尺度融合。
+- **E6（backbone ECARes）是唯一在 val 和独立 test 上均稳定超越基线的方案**：仅增加 9 个参数、推理耗时基本不变（`2.51 ms` vs `2.50 ms`），在 test 集上取得 `mAP50-95 = 0.6119`（`+0.0070`）、`mAP50 = 0.8197`（`+0.0079`）、`mAP75 = 0.7323`（`+0.0112`）、`Precision = 0.8409`、`F1 = 0.7885`，且在 45 个类别中有 28 类优于 E1、30 类优于 E5。val→test 仅波动 `-0.0014`，泛化稳定。
+- **E5（backbone ECA）在 test 集上出现明显泛化回落**：虽然 val 上达到 `0.6099`（`+0.0069`），但 test 上跌至 `0.5983`（低于基线 `-0.0066`，val→test 落差 `-0.0116`，仅 19/45 类优于 E1）。这印证了在 Backbone 端直接插入普通乘性 Sigmoid 门控会扰动预训练特征尺度，容易对 train/val 划分过拟合；而 E6 的零初始化残差门控保护了预训练起点，从而把上游通道校准的收益稳定泛化到了 test 集。
+- **Head 端（E3、E4）在 val 和 test 上均无显著增益**：E3 在 test 上为 `0.6058`（`+0.0009`），E4 为 `0.6019`（`-0.0030`），与基线基本持平或略低。
+- **综合 2×2 对照结论**：**“位置（Backbone 融合前）”和“恒等初始化残差门控（ECARes）”缺一不可**——位置决定了通道校准能否影响后续多尺度融合，残差恒等初始化决定了上游改动能否在不损伤预训练特征的前提下泛化。
+- E1、E3、E4、E5、E6 的训练曲线均正常收敛，没有出现明显的验证损失失控；E5 与 E6 在 260–300 轮进入平台期，学习率衰减至 `0.0004`，均已基本收敛。
 - E2 不能作为有效对比：它同时存在模型接线错误和未加载预训练权重两个变量。
 
 ---
@@ -48,21 +60,27 @@ Traffic_Sign/
 ├── README.md
 ├── LICENSE
 ├── .gitignore
-└── scripts/
-    ├── convert_tt100k_45.py
-    ├── split_tt100k_45.py
-    ├── rebuild_dataset_cache.py
-    ├── train_TT100K_baseline.py
-    ├── train_tt100k_45_yolo26n.py
-    ├── train_tt100k45_yolo26_eca.py
-    ├── train_tt100k45_yolo26_eca_head.py
-    ├── train_tt100k45_yolo26_eca_head_pretrained.py
-    ├── train_tt100k45_e4_eca_head_res.py
-    ├── train_tt100k45_e5_eca_skip.py
-    ├── train_tt100k45_e6_eca_skip_res.py
-    ├── check_model_wiring.py
-    ├── compare_runs.py
-    └── check_eca.py / test_eca.py / test_eca_yaml.py / test_forward.py / test_ultra.py
+├── scripts/
+│   ├── convert_tt100k_45.py
+│   ├── split_tt100k_45.py
+│   ├── rebuild_dataset_cache.py
+│   ├── train_TT100K_baseline.py
+│   ├── train_tt100k_45_yolo26n.py
+│   ├── train_tt100k45_yolo26_eca.py
+│   ├── train_tt100k45_yolo26_eca_head.py
+│   ├── train_tt100k45_yolo26_eca_head_pretrained.py
+│   ├── train_tt100k45_e4_eca_head_res.py
+│   ├── train_tt100k45_e5_eca_skip.py
+│   ├── train_tt100k45_e6_eca_skip_res.py
+│   ├── train_tt100k45_e1_1024.py
+│   ├── train_tt100k45_e6_1024.py
+│   ├── eval_test_set.py
+│   ├── check_model_wiring.py
+│   ├── compare_runs.py
+│   └── check_eca.py / test_eca.py / test_eca_yaml.py / test_forward.py / test_ultra.py
+└── runs/
+    ├── train/                       # E0–E6 训练输出与多实验对比图
+    └── eval_test/                   # 官方 test 集统一评估结果与汇总表
 ```
 
 `.gitignore` 已排除以下内容的新增上传：
@@ -70,7 +88,6 @@ Traffic_Sign/
 - `datasets/`：TT100K 与 TT100K-45 数据；
 - `ultralytics/`：本地修改过的框架源码；
 - `weights/`：预训练权重；
-- `runs/`：训练输出；
 - `vdl_logs/`、VisualDL 日志；
 - `.codex/`、`__pycache__/`、Python 字节码。
 
@@ -98,6 +115,9 @@ Traffic_Sign/
 │   ├── train_tt100k45_e4_eca_head_res.py
 │   ├── train_tt100k45_e5_eca_skip.py
 │   ├── train_tt100k45_e6_eca_skip_res.py
+│   ├── train_tt100k45_e1_1024.py
+│   ├── train_tt100k45_e6_1024.py
+│   ├── eval_test_set.py
 │   ├── check_model_wiring.py
 │   ├── compare_runs.py
 │   └── check_eca.py / test_eca.py / test_eca_yaml.py / test_forward.py / test_ultra.py
@@ -124,16 +144,17 @@ Traffic_Sign/
 ├── weights/                         # [本地] 预训练权重
 │   └── yolo26n.pt
 │
-├── runs/                            # [本地] 训练输出与实验结果
-│   └── train/
-│       ├── tt100k_baseline/         #   E0
-│       ├── tt100k45_yolo26n_baseline/ # E1
-│       ├── tt100k45_yolo26n_eca/    #   E2
-│       ├── tt100k45_yolo26n_eca_head/ # E3
-│       ├── tt100k45_yolo26n_eca_head_res/ # E4
-│       ├── tt100k45_yolo26n_eca_skip/    # E5
-│       ├── tt100k45_yolo26n_eca_skip_res/ # E6（待训练）
-│       └── _compare/                #   多实验对比图
+├── runs/                            # [上传] 训练输出与测试集评估结果
+│   ├── train/
+│   │   ├── tt100k_baseline/         #   E0
+│   │   ├── tt100k45_yolo26n_baseline/ # E1
+│   │   ├── tt100k45_yolo26n_eca/    #   E2
+│   │   ├── tt100k45_yolo26n_eca_head/ # E3
+│   │   ├── tt100k45_yolo26n_eca_head_res/ # E4
+│   │   ├── tt100k45_yolo26n_eca_skip/    # E5
+│   │   ├── tt100k45_yolo26n_eca_skip_res/ # E6
+│   │   └── _compare/                #   多实验对比图
+│   └── eval_test/                   #   官方 test 集统一评估结果与汇总表
 │
 ├── chineseTensor/                   # [本地] VisualDL 转换脚本和日志
 ├── vdl_logs/                        # [本地] VisualDL 日志
@@ -372,9 +393,12 @@ python scripts/train_tt100k45_e6_eca_skip_res.py
 | `train_tt100k45_yolo26_eca_head_pretrained.py` | E3 主脚本，也支持 `--model` 切换 E3–E6 |
 | `train_tt100k45_e4_eca_head_res.py` | E4：head ECARes |
 | `train_tt100k45_e5_eca_skip.py` | E5：backbone ECA |
-| `train_tt100k45_e6_eca_skip_res.py` | E6：backbone ECARes |
+| `train_tt100k45_e6_eca_skip_res.py` | E6：backbone ECARes（640） |
+| `train_tt100k45_e6_1024.py` | E6@1024：backbone ECARes 高分辨率对照（`imgsz=1024`） |
+| `train_tt100k45_e1_1024.py` | E1@1024：YOLO26n 基线高分辨率对照（`imgsz=1024`） |
 | `check_model_wiring.py` | 模型接线、通道和幽灵层检查 |
 | `compare_runs.py` | 汇总多个实验的指标并绘制对比曲线 |
+| `eval_test_set.py` | 在官方 test 集（3,071 张）上统一评估 E1/E3/E4/E5/E6 并输出汇总与分类别 AP |
 | `check_eca.py`、`test_eca.py` 等 | 早期开发阶段的小型验证脚本 |
 
 主训练脚本支持以下参数：
@@ -435,10 +459,18 @@ python scripts/train_tt100k45_e6_eca_skip_res.py
 
 将 ECA 从 Head 融合后移到 Backbone 的 P3、P4、P5 skip 输出后（融合前），在 Neck 多尺度融合之前做通道校准。训练跑满 300 轮（未触发 patience=50 早停），最佳指标出现在第 293 轮：
 
-- 最佳 `mAP50 = 0.8231`，`mAP50-95 = 0.6099`；
-- 相对基线 `mAP50 +1.18%`、`mAP50-95 +0.69%`、Recall 从 0.7297 提升到 0.7579；
-- 在第 268 轮（关闭 Mosaic 前）已达到 `mAP50-95 = 0.6097`，说明领先并非依赖最后阶段的增强切换；
-- 结论：在相同参数量和预训练起点下，Backbone 端通道校准优于 Head 端。这是目前唯一明确超越基线的方案。
+- val 集最佳 `mAP50 = 0.8231`，`mAP50-95 = 0.6099`（较基线 `+0.0069`），260–300 轮进入平台期，已充分收敛；
+- **独立 test 集（3,071 张）上回落至 `mAP50 = 0.8030`、`mAP50-95 = 0.5983`**（低于基线 `-0.0066`，val→test 落差 `-0.0116`，仅 19/45 类优于 E1）；
+- 结论：普通乘性 Sigmoid 门控在 Backbone 端破坏了初始预训练特征尺度，虽然能在较小验证集上取得更高分，但泛化能力反而受损。
+
+### E6：backbone ECARes
+
+在 E5 的 Backbone P3、P4、P5 skip 位置将乘性 Sigmoid 门控替换为零初始化 Tanh 残差门控（ECARes），补齐 2×2 对照矩阵。训练跑满 300 轮（未触发 patience=50 早停），最佳指标出现在第 287 轮：
+
+- val 集最佳 `mAP50-95 = 0.6133`（较基线 `+0.0103`），`mAP50` 峰值 `0.8239`（第 282 轮），最佳点出现在关闭 Mosaic 之前，最后 13 轮未再突破，已基本收敛；
+- 第 1 轮 `mAP50-95 = 0.0702`，高于 E5 的 `0.0650` 且更接近基线的 `0.0762`，说明恒等初始化在 Backbone 端减轻了初始特征扰动；
+- **独立 test 集（3,071 张）上保持最佳**：`mAP50-95 = 0.6119`（较基线 `+0.0070`，较 E5 `+0.0136`）、`mAP50 = 0.8197`（`+0.0079`）、`mAP75 = 0.7323`（`+0.0112`）、`Precision = 0.8409`、`F1 = 0.7885`，45 类中 28 类优于 E1、30 类优于 E5；
+- 结论：E6 是当前唯一在 val 与 test 上均稳定超越基线的方案，说明 Backbone 端通道校准需要配合恒等初始化残差门控才能获得可靠泛化增益。
 
 ---
 
@@ -470,14 +502,20 @@ AMP 自检可能读取 `ultralytics/weights/yolo26n.pt`。离线环境中需要�
 
 E3–E6 组成一个 2×2 对照：
 
-| 位置 | 乘性门控 | 残差门控 |
+| 位置 | 乘性门控（val / test） | 残差门控（val / test） |
 |---|---|---|
-| head 融合后 | E3：0.5985 | E4：0.5969 |
-| backbone 融合前 | **E5：0.6099** | E6：待训练 |
+| head 融合后 | E3：0.5985 / 0.6058 | E4：0.5969 / 0.6019 |
+| backbone 融合前 | E5：0.6099 / 0.5983 | **E6：0.6133 / 0.6119** |
 
-E5 已确认 Backbone 端通道校准优于 Head 端（E5 vs E3），且是目前唯一超越基线的方案。
+E3–E6 的 2×2 对照与官方 test 集独立评估均已完成：**E6（backbone ECARes）是唯一在 val 与 test 上稳定超越基线的方案**（test `mAP50-95 = 0.6119`，较基线 `+0.0070`、较 E5 `+0.0136`）。
 
-下一步先完成 E6 的单次训练，补齐 2×2 矩阵，回答"在 Backbone 端，残差门控是否比普通乘性门控更好"。之后在官方 test 集（3,071 张）上对 E1、E3、E4、E5、E6 做统一独立评估，再判断是否需要做多 seed 重复。当前阶段不主动启动长时间训练，结果会继续更新到本 README。
+对 `TT100K-45` 验证集的尺度统计表明，原图分辨率为 `2048×2048`，在 `imgsz=640` 下目标长边中位数仅 `12.1 px`，`< 16 px` 的极小目标占比高达 **67.1%**（COCO-small 占 `95.4%`）；将输入提升至 `imgsz=1024`（原图整 1/2 缩放）后，长边中位数升至 `19.3 px`，`< 16 px` 占比可降至 **39.2%**。
+
+下一步围绕高分辨率对照展开，构成 `(E1 / E6) × (640 / 1024)` 的完整实验矩阵：
+
+1. **先跑 `E6 @ 1024`**（`python scripts/train_tt100k45_e6_1024.py`）：与 `E6 @ 640` 做单变量分辨率对照，量化高分辨率在小目标场景下的精度增益与推理耗时变化；
+2. **再补 `E1 @ 1024`**（`python scripts/train_tt100k45_e1_1024.py`）：作为高分辨率基线，验证 `ECARes` 在 `imgsz=1024` 下是否依然稳定优于基线，避免混淆分辨率红利与结构改进；
+3. **统一在官方 test 集（3,071 张）以 `imgsz=1024` 评估**，并结合 `per_class_ap.csv` 对比弱势类别（如 `w32`、`wo`、`w59`、`ph5`、`ip`）在 640 与 1024 下的改善幅度，决定后续是否进一步引入多尺度融合/小目标检测层（如 P2）或多 seed 复现。
 
 ---
 
