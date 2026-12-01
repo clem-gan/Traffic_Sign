@@ -8,7 +8,7 @@
 2. 在 YOLO26n 上实现 ECA / ECARes，并排查模型接线、预训练权重迁移和训练缓存问题；
 3. 完成 E0–E6 实验，记录每种方案的结果、训练状态和适用范围。
 
-> 本仓库保存训练脚本、实验记录及 `runs/` 中的训练与测试集评估产物。数据集、本地 `ultralytics/` 源码和预训练权重不随仓库分发。
+> 本仓库保存训练与评估脚本、修改后的 `ultralytics/` 源码、实验记录及 `runs/` 中的训练与测试集评估图表/指标。数据集、所有 `.pt` 权重文件（含预训练权重与训练产出的 `best.pt`/`last.pt`）以及本地实验记录博客不随仓库分发。
 
 ---
 
@@ -55,114 +55,101 @@
 
 ### 2.1 GitHub 仓库内容
 
-```text
-Traffic_Sign/
-├── README.md
-├── LICENSE
-├── .gitignore
-├── scripts/
-│   ├── convert_tt100k_45.py
-│   ├── split_tt100k_45.py
-│   ├── rebuild_dataset_cache.py
-│   ├── train_TT100K_baseline.py
-│   ├── train_tt100k_45_yolo26n.py
-│   ├── train_tt100k45_yolo26_eca.py
-│   ├── train_tt100k45_yolo26_eca_head.py
-│   ├── train_tt100k45_yolo26_eca_head_pretrained.py
-│   ├── train_tt100k45_e4_eca_head_res.py
-│   ├── train_tt100k45_e5_eca_skip.py
-│   ├── train_tt100k45_e6_eca_skip_res.py
-│   ├── train_tt100k45_e1_1024.py
-│   ├── train_tt100k45_e6_1024.py
-│   ├── eval_test_set.py
-│   ├── check_model_wiring.py
-│   ├── compare_runs.py
-│   └── check_eca.py / test_eca.py / test_eca_yaml.py / test_forward.py / test_ultra.py
-└── runs/
-    ├── train/                       # E0–E6 训练输出与多实验对比图
-    └── eval_test/                   # 官方 test 集统一评估结果与汇总表
-```
-
-`.gitignore` 已排除以下内容的新增上传：
-
-- `datasets/`：TT100K 与 TT100K-45 数据；
-- `ultralytics/`：本地修改过的框架源码；
-- `weights/`：预训练权重；
-- `vdl_logs/`、VisualDL 日志；
-- `.codex/`、`__pycache__/`、Python 字节码。
-
-> 如果你从 GitHub 克隆仓库，需要自行准备数据、预训练权重以及包含 ECA / ECARes 实现的 `ultralytics` 源码，否则训练脚本无法直接运行。
-
-### 2.2 完整本地项目结构
-
-下面是开发和训练时的完整目录。标注“上传”的会进入 GitHub 仓库；标注“本地”的主要用于数据处理、模型训练和实验记录，不随仓库分发。
+仓库内上传的所有目录与文件说明如下（`*.pt` 权重、数据集与本地博客不上传）：
 
 ```text
 Traffic_Sign/
-├── README.md                         # [上传] 项目说明与实验记录
-├── LICENSE                          # [上传] MIT 许可证
-├── .gitignore                       # [上传] 忽略规则
+├── README.md                                       # 项目说明、实验结果与复现指南
+├── LICENSE                                         # MIT 开源许可证（原创脚本与文档）
+├── .gitignore                                      # Git 忽略规则（排除数据集、*.pt 权重、博客与缓存）
 │
-├── scripts/                         # [上传] 数据处理、训练、自检和对比脚本
-│   ├── convert_tt100k_45.py
-│   ├── split_tt100k_45.py
-│   ├── rebuild_dataset_cache.py
-│   ├── train_TT100K_baseline.py
-│   ├── train_tt100k_45_yolo26n.py
-│   ├── train_tt100k45_yolo26_eca.py
-│   ├── train_tt100k45_yolo26_eca_head.py
-│   ├── train_tt100k45_yolo26_eca_head_pretrained.py
-│   ├── train_tt100k45_e4_eca_head_res.py
-│   ├── train_tt100k45_e5_eca_skip.py
-│   ├── train_tt100k45_e6_eca_skip_res.py
-│   ├── train_tt100k45_e1_1024.py
-│   ├── train_tt100k45_e6_1024.py
-│   ├── eval_test_set.py
-│   ├── check_model_wiring.py
-│   ├── compare_runs.py
-│   └── check_eca.py / test_eca.py / test_eca_yaml.py / test_forward.py / test_ultra.py
+├── .codex/                                         # Codex 本地环境配置
+│   └── environments/
+│       └── environment.toml                        #   自动激活 conda sign 环境的配置
 │
-├── datasets/                        # [本地] TT100K 与 TT100K-45 数据集
-│   ├── TT100K/
-│   │   ├── data/                    #   原始标注和划分文件
-│   │   ├── images/{train,val,test}/
-│   │   ├── labels/{train,val,test}/
-│   │   └── TT100K.yaml
-│   └── TT100K-45/
-│       ├── images/{train,val,test}/
-│       ├── labels/{train,val,test}/
-│       ├── val_ids.txt
-│       └── TT100K-45.yaml
+├── .idea/                                          # PyCharm / IDEA 工程配置
+│   ├── .gitignore                                  #   IDE 内部忽略规则（排除 workspace.xml）
+│   ├── Traffic_Sign.iml                            #   项目模块定义
+│   ├── misc.xml                                    #   Python 解释器与项目杂项配置
+│   ├── modules.xml                                 #   模块索引配置
+│   ├── vcs.xml                                     #   Git 版本控制映射配置
+│   └── inspectionProfiles/                         #   代码静态检查配置（Project_Default.xml 等）
 │
-├── ultralytics/                     # [本地] 修改过的 ultralytics 源码
-│   └── ultralytics/
-│       ├── nn/modules/eca.py        #   ECA / ECARes 实现
-│       ├── nn/tasks.py              #   模型解析注册
-│       ├── data/dataset.py          #   缓存读取加固
-│       └── cfg/models/26/           #   YOLO26 ECA 变体配置
+├── scripts/                                        # 数据处理、训练、评估、自检与对比脚本
+│   ├── convert_tt100k_45.py                        #   将原始 TT100K annotations.json 转为 45 类 YOLO 标注
+│   ├── split_tt100k_45.py                          #   按 seed=42 从训练集划出 10% 作为 TT100K-45 验证集
+│   ├── rebuild_dataset_cache.py                    #   冒烟测试后重建全量数据集标签 *.cache 文件
+│   ├── train_TT100K_baseline.py                    #   E0：原始 TT100K 221 类基线训练脚本
+│   ├── train_tt100k_45_yolo26n.py                  #   E1：TT100K-45 YOLO26n 基线训练脚本（640）
+│   ├── train_tt100k45_yolo26_eca.py                #   E2：早期 backbone ECA 训练脚本（已废弃）
+│   ├── train_tt100k45_yolo26_eca_head.py           #   head ECA 从零训练对照脚本
+│   ├── train_tt100k45_yolo26_eca_head_pretrained.py #  E3 主脚本：按层对齐迁移预训练权重，支持 --model/--imgsz/--batch
+│   ├── train_tt100k45_e4_eca_head_res.py           #   E4 薄启动脚本：head ECARes（640）
+│   ├── train_tt100k45_e5_eca_skip.py               #   E5 薄启动脚本：backbone ECA（640）
+│   ├── train_tt100k45_e6_eca_skip_res.py           #   E6 薄启动脚本：backbone ECARes（640）
+│   ├── train_tt100k45_e1_1024.py                   #   E1@1024 薄启动脚本：YOLO26n 基线高分辨率对照
+│   ├── train_tt100k45_e6_1024.py                   #   E6@1024 薄启动脚本：backbone ECARes 高分辨率对照
+│   ├── eval_test_set.py                            #   在官方 test 集（3,071 张）上统一评估 E1/E3/E4/E5/E6
+│   ├── check_model_wiring.py                       #   模型接线自检：检查 ECA 数量/通道、Detect 输入与幽灵层
+│   ├── compare_runs.py                             #   汇总多实验 results.csv 指标并绘制对比曲线
+│   ├── check_eca.py                                #   早期自检：打印 yolo26-eca 模型各层类名
+│   ├── test_eca.py                                 #   早期自检：验证 yolo26-eca.yaml 加载与参数统计
+│   ├── test_eca_yaml.py                            #   早期自检：验证原生 yolo26.yaml 加载与参数统计
+│   ├── test_forward.py                             #   早期自检：验证 yolo26-eca 640×640 随机张量前向传播
+│   └── test_ultra.py                               #   早期自检：确认导入的是本仓库内的 ultralytics 源码
 │
-├── weights/                         # [本地] 预训练权重
-│   └── yolo26n.pt
+├── ultralytics/                                    # 包含本项目改动的完整 Ultralytics 框架源码（AGPL-3.0）
+│   ├── pyproject.toml / LICENSE / README.md        #   框架构建配置、许可证与官方说明
+│   ├── docs/ / examples/ / tests/ / docker/        #   框架自带文档、示例、单元测试与容器配置
+│   └── ultralytics/                                #   框架核心代码包（本项目主要改动如下）
+│       ├── nn/modules/eca.py                       #     [新增] ECA 与零初始化残差门控 ECARes 模块实现
+│       ├── nn/modules/__init__.py                  #     [修改] 导出 ECA / ECARes 模块
+│       ├── nn/tasks.py                             #     [修改] 在 parse_model 中注册 ECA / ECARes 解析逻辑
+│       ├── data/dataset.py                         #     [修改] 数据集标签缓存读取加固
+│       └── cfg/models/26/                          #     YOLO26 模型结构配置目录
+│           ├── yolo26-eca.yaml                     #       [新增] E2 早期 backbone ECA 配置（历史记录）
+│           ├── yolo26-eca-head.yaml                #       [新增] E3 配置：head 融合后乘性 ECA
+│           ├── yolo26-eca-head-res.yaml            #       [新增] E4 配置：head 融合后残差 ECARes
+│           ├── yolo26-eca-skip.yaml                #       [新增] E5 配置：backbone skip 融合前乘性 ECA
+│           └── yolo26-eca-skip-res.yaml            #       [新增] E6 配置：backbone skip 融合前残差 ECARes
 │
-├── runs/                            # [上传] 训练输出与测试集评估结果
-│   ├── train/
-│   │   ├── tt100k_baseline/         #   E0
-│   │   ├── tt100k45_yolo26n_baseline/ # E1
-│   │   ├── tt100k45_yolo26n_eca/    #   E2
-│   │   ├── tt100k45_yolo26n_eca_head/ # E3
-│   │   ├── tt100k45_yolo26n_eca_head_res/ # E4
-│   │   ├── tt100k45_yolo26n_eca_skip/    # E5
-│   │   ├── tt100k45_yolo26n_eca_skip_res/ # E6
-│   │   └── _compare/                #   多实验对比图
-│   └── eval_test/                   #   官方 test 集统一评估结果与汇总表
-│
-├── chineseTensor/                   # [本地] VisualDL 转换脚本和日志
-├── vdl_logs/                        # [本地] VisualDL 日志
-├── .codex/                          # [本地] 本地工具配置
-└── .idea/                           # [本地] IDE 配置
+└── runs/                                           # 实验输出图表与指标汇总（不含 *.pt 权重文件）
+    ├── train/                                      #   各实验训练过程日志、指标与可视化图表
+    │   ├── tt100k_baseline/                        #     E0：221 类基线训练产物
+    │   ├── tt100k45_yolo26n_baseline/              #     E1：45 类基线训练产物
+    │   ├── tt100k45_yolo26n_eca/                   #     E2：旧版 backbone ECA 训练产物
+    │   ├── tt100k45_yolo26n_eca_head/              #     E3：head ECA 训练产物
+    │   ├── tt100k45_yolo26n_eca_head_res/          #     E4：head ECARes 训练产物
+    │   ├── tt100k45_yolo26n_eca_skip/              #     E5：backbone ECA 训练产物
+    │   ├── tt100k45_yolo26n_eca_skip_res/          #     E6：backbone ECARes 训练产物
+    │   └── _compare/                               #     多实验对比汇总图（compare.png）
+    └── eval_test/                                  #   官方 test 集（3,071 张）统一评估产物
+        ├── summary.csv                             #     E1/E3/E4/E5/E6 汇总指标表（CSV）
+        ├── summary.json                            #     E1/E3/E4/E5/E6 汇总指标表（JSON）
+        ├── per_class_ap.csv                        #     45 个类别在各模型上的 test mAP50-95 对照表
+        ├── E1_tt100k45_yolo26n_baseline/           #     E1 test 集混淆矩阵、PR/F1 曲线与预测预览
+        ├── E3_tt100k45_yolo26n_eca_head/           #     E3 test 集混淆矩阵、PR/F1 曲线与预测预览
+        ├── E4_tt100k45_yolo26n_eca_head_res/       #     E4 test 集混淆矩阵、PR/F1 曲线与预测预览
+        ├── E5_tt100k45_yolo26n_eca_skip/           #     E5 test 集混淆矩阵、PR/F1 曲线与预测预览
+        └── E6_tt100k45_yolo26n_eca_skip_res/       #     E6 test 集混淆矩阵、PR/F1 曲线与预测预览
 ```
 
-每个训练目录通常包含 `args.yaml`、`results.csv`、`results.png`、混淆矩阵、PR/F1 曲线、训练和验证批次预览，以及 `weights/best.pt`、`weights/last.pt`。
+每个 `runs/train/<实验名>/` 目录均保留了 `args.yaml`（完整训练超参）、`results.csv`（逐轮指标与损失）、`results.png`（训练曲线）、混淆矩阵、`BoxP/R/F1/PR_curve.png`、TensorBoard `events.out.tfevents.*` 以及训练/验证批次预览图；`weights/best.pt` 与 `weights/last.pt` 仅保留在本地，不随仓库上传。
+
+### 2.2 仅保留在本地的内容（`.gitignore` 排除）
+
+以下内容体量较大或属于个人记录，由 `.gitignore` 排除，不上传至 GitHub：
+
+```text
+Traffic_Sign/
+├── datasets/                        # [本地] TT100K 原始数据与 TT100K-45 划分（含 images/、labels/、*.yaml）
+├── weights/                         # [本地] COCO 预训练权重 yolo26n.pt（scripts/weights/、ultralytics/weights/ 同步排除）
+├── runs/train/*/weights/            # [本地] 各实验训练产出的 best.pt 与 last.pt 权重文件
+├── 实验记录博客.md                   # [本地] 个人长篇实验记录博客
+└── __pycache__/ / *.egg-info/       # [本地] Python 字节码与包元数据缓存
+```
+
+> 从 GitHub 克隆本仓库后，只需自行准备 `datasets/TT100K-45/` 数据集和 COCO 预训练权重 `yolo26n.pt`，即可直接配合仓库内的 `ultralytics/` 源码与 `scripts/` 复现训练和评估。
 
 ---
 
@@ -194,13 +181,11 @@ $env:POLARS_SKIP_CPU_CHECK = "1"
 
 `POLARS_SKIP_CPU_CHECK=1` 用于绕过当前环境中 polars 的 CPU 特性检测问题；如果本机没有该问题，可以省略。
 
-训练前还需要准备：
+训练前还需在本地自行准备：
 
 ```text
-ultralytics/                 # 包含 ECA / ECARes 实现的本地源码
-weights/yolo26n.pt           # COCO 预训练权重
+weights/yolo26n.pt           # COCO 预训练权重（同步放到 scripts/weights/ 或 ultralytics/weights/）
 datasets/TT100K-45/          # 准备好的 45 类数据集
-runs/train/                  # 训练输出目录，可由脚本自动创建
 ```
 
 ---
@@ -408,6 +393,8 @@ python scripts/train_tt100k45_e6_eca_skip_res.py
 --dry-run
 --epochs 1
 --fraction 0.02
+--imgsz 1024
+--batch 4
 --name smoke_test
 ```
 

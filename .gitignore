@@ -1,17 +1,17 @@
-# 数据集（约 46G）。datasets/TT100K/TT100K.yaml 已被跟踪，不受本规则影响。
+# 数据集（本地保留，不上传）
 /datasets/
 
-# 日志
-/vdl_logs/
-/chineseTensor/tt100k_baseline/vdl_log/
-
-# 本地框架源码与模型权重
-/ultralytics/
+# 所有权重文件（训练产出 best.pt/last.pt 及预训练权重，本地保留，不上传）
+*.pt
 /weights/
+/scripts/weights/
+/ultralytics/weights/
+/runs/train/*/weights/
 
-# Codex / 本地工具配置
-/.codex/
+# 实验记录博客（本地保留，不上传）
+/实验记录博客.md
 
-# Python 字节码缓存
+# Python 字节码与打包缓存
 __pycache__/
 *.py[cod]
+*.egg-info/
