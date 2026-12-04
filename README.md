@@ -69,10 +69,6 @@ Traffic_Sign/
 ├── LICENSE                                         # MIT 开源许可证（原创脚本与文档）
 ├── .gitignore                                      # Git 忽略规则（排除数据集、*.pt 权重、博客与缓存）
 │
-├── .codex/                                         # Codex 本地环境配置
-│   └── environments/
-│       └── environment.toml                        #   自动激活 conda sign 环境的配置
-│
 ├── .idea/                                          # PyCharm / IDEA 工程配置
 │   ├── .gitignore                                  #   IDE 内部忽略规则（排除 workspace.xml）
 │   ├── Traffic_Sign.iml                            #   项目模块定义
