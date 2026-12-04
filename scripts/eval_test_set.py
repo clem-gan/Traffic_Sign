@@ -43,17 +43,20 @@ EXPERIMENTS = [
     ("E4", "Head ECARes", "tt100k45_yolo26n_eca_head_res"),
     ("E5", "Backbone ECA", "tt100k45_yolo26n_eca_skip"),
     ("E6", "Backbone ECARes", "tt100k45_yolo26n_eca_skip_res"),
+    ("E1_1024", "TT100K-45 基线 (1024)", "tt100k45_yolo26n_baseline_1024"),
+    ("E6_1024", "Backbone ECARes (1024)", "tt100k45_yolo26n_eca_skip_res_1024"),
 ]
+DEFAULT_MODELS = ["E1", "E3", "E4", "E5", "E6"]
 
 
 def parse_args() -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description="在 TT100K-45 test 集上统一评估 E1/E3/E4/E5/E6")
+    ap = argparse.ArgumentParser(description="在 TT100K-45 test 集上统一评估 E1/E3/E4/E5/E6 及 1024 高分辨率对照")
     ap.add_argument(
         "--models",
         nargs="+",
-        default=[e[0] for e in EXPERIMENTS],
+        default=DEFAULT_MODELS,
         choices=[e[0] for e in EXPERIMENTS],
-        help="要评估的实验编号（默认全部: E1 E3 E4 E5 E6）",
+        help="要评估的实验编号（默认 640 组: E1 E3 E4 E5 E6；1024 组可传 E1_1024 E6_1024）",
     )
     ap.add_argument("--weights", default="best.pt", help="权重文件名（默认 best.pt）")
     ap.add_argument("--imgsz", type=int, default=640, help="输入分辨率（默认 640）")
@@ -67,19 +70,23 @@ def parse_args() -> argparse.Namespace:
 
 
 def print_markdown_table(rows: list[dict]) -> None:
-    base_map95 = next((r["mAP50_95"] for r in rows if r["exp"] == "E1"), None)
-    base_map50 = next((r["mAP50"] for r in rows if r["exp"] == "E1"), None)
+    base_row = next((r for r in rows if r["exp"] == "E1"), None) or next(
+        (r for r in rows if r["exp"] == "E1_1024"), None
+    )
+    base_exp = base_row["exp"] if base_row else None
+    base_map95 = base_row["mAP50_95"] if base_row else None
+    base_map50 = base_row["mAP50"] if base_row else None
 
     print("\n" + "=" * 100)
     print("TT100K-45 官方 test 集统一评估结果")
     print("=" * 100)
-    header = "| 实验 | 方案 | Precision | Recall | mAP50 | 较E1 | mAP50-95 | 较E1 | mAP75 | Infer(ms) |"
+    header = "| 实验 | 方案 | Precision | Recall | mAP50 | 较基线 | mAP50-95 | 较基线 | mAP75 | Infer(ms) |"
     sep = "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"
     print(header)
     print(sep)
     for r in rows:
-        d50 = f"{r['mAP50'] - base_map50:+.4f}" if base_map50 is not None and r["exp"] != "E1" else "—"
-        d95 = f"{r['mAP50_95'] - base_map95:+.4f}" if base_map95 is not None and r["exp"] != "E1" else "—"
+        d50 = f"{r['mAP50'] - base_map50:+.4f}" if base_map50 is not None and r["exp"] != base_exp else "—"
+        d95 = f"{r['mAP50_95'] - base_map95:+.4f}" if base_map95 is not None and r["exp"] != base_exp else "—"
         print(
             f"| {r['exp']} | {r['desc']} | {r['precision']:.4f} | {r['recall']:.4f} | "
             f"{r['mAP50']:.4f} | {d50} | {r['mAP50_95']:.4f} | {d95} | "
@@ -90,7 +97,7 @@ def print_markdown_table(rows: list[dict]) -> None:
 
 def main() -> int:
     args = parse_args()
-    out_dir = Path(args.out)
+    out_dir = Path(args.out).resolve()
 
     selected = [e for e in EXPERIMENTS if e[0] in args.models]
     print(f"数据配置: {DATA_YAML}")

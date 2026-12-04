@@ -1,0 +1,3 @@
+﻿exp,desc,run_name,weights,precision,recall,f1,mAP50,mAP75,mAP50_95,preprocess_ms,infer_ms,postprocess_ms
+E1_1024,TT100K-45 基线 (1024),tt100k45_yolo26n_baseline_1024,E:\Code\Python\Traffic_Sign\runs\train\tt100k45_yolo26n_baseline_1024\weights\best.pt,0.880483,0.864788,0.872565,0.911662,0.844619,0.701438,1.601,6.425,0.826
+E6_1024,Backbone ECARes (1024),tt100k45_yolo26n_eca_skip_res_1024,E:\Code\Python\Traffic_Sign\runs\train\tt100k45_yolo26n_eca_skip_res_1024\weights\best.pt,0.894781,0.858758,0.8764,0.915493,0.849733,0.705404,1.64,6.526,0.831
