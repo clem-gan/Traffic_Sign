@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>基于深度学习的交通标志识别系统</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="12 3 22 20 2 20" stroke-linejoin="round"></polygon>
+            <line x1="12" y1="10" x2="12" y2="14" stroke-linecap="round"></line>
+            <circle cx="12" cy="17" r="0.8" fill="currentColor"></circle>
+          </svg>
+        </div>
+        <div>
+          <h1>基于深度学习的交通标志识别系统</h1>
+          <p class="subtitle">YOLO26n + Backbone ECARes · TT100K-45（45 类中国道路交通标志）</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="device-pill" id="devicePill" title="当前推理计算设备">
+          <span class="dot"></span>
+          <span id="deviceText">检测环境初始化中...</span>
+        </div>
+        <button type="button" class="btn btn-outline" id="openCatalogBtn">
+          支持类别表（<span id="classCountText">45</span> 类）
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- 左侧：控制栏 + 图像识别画布 -->
+    <section class="stage-column">
+      <div class="card control-card">
+        <div class="control-row">
+          <div class="control-group control-model">
+            <label for="modelSelect">推理模型</label>
+            <select id="modelSelect"></select>
+            <span class="model-metric" id="modelMetricText"></span>
+          </div>
+
+          <div class="control-group">
+            <label>输入分辨率</label>
+            <div class="seg-group" role="group" aria-label="输入分辨率">
+              <button type="button" class="seg-btn active" data-imgsz="1024">1024</button>
+              <button type="button" class="seg-btn" data-imgsz="640">640</button>
+            </div>
+          </div>
+
+          <div class="control-group control-slider">
+            <label for="confSlider">置信度 Conf：<strong id="confValue">0.25</strong></label>
+            <input type="range" id="confSlider" min="0.05" max="0.95" step="0.05" value="0.25" />
+          </div>
+
+          <div class="control-group control-slider">
+            <label for="iouSlider">去重 IoU：<strong id="iouValue">0.45</strong></label>
+            <input type="range" id="iouSlider" min="0.10" max="0.90" step="0.05" value="0.45" />
+          </div>
+
+          <div class="control-actions">
+            <label class="checkbox-label" title="上传单个紧裁切标志特写时，四周自动填充 25% 留白以提升召回">
+              <input type="checkbox" id="padCloseupCheck" />
+              <span>特写留白（单个近景标志）</span>
+            </label>
+            <button type="button" class="btn btn-primary" id="detectBtn" disabled>
+              开始检测
+            </button>
+          </div>
+        </div>
+
+        <div class="samples-bar" id="samplesBar" hidden>
+          <span class="samples-title">内置街景示例：</span>
+          <div class="samples-list" id="samplesList"></div>
+        </div>
+      </div>
+
+      <div class="card canvas-card">
+        <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/bmp" hidden />
+
+        <!-- 上传占位区 -->
+        <div class="dropzone" id="dropzone" tabindex="0">
+          <div class="dropzone-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="6" y="10" width="36" height="28" rx="4"></rect>
+              <path d="M14 32l8-9 6 6 5-5 7 8" stroke-linejoin="round" stroke-linecap="round"></path>
+              <circle cx="17" cy="19" r="2.5"></circle>
+            </svg>
+          </div>
+          <h2>点击上传、拖拽图片，或按 Ctrl+V 粘贴街景截图</h2>
+          <p>支持 JPG / PNG / WebP / BMP，建议上传完整道路街景图或行车记录仪截图（单个特写可勾选上方“特写留白”）</p>
+          <button type="button" class="btn btn-primary" id="chooseFileBtn">选择本地图片</button>
+        </div>
+
+        <!-- 检测画布区 -->
+        <div class="canvas-stage" id="canvasStage" hidden>
+          <div class="canvas-toolbar">
+            <div class="image-meta" id="imageMetaText">未加载图片</div>
+            <div class="toolbar-buttons">
+              <button type="button" class="btn btn-sm btn-outline" id="reuploadBtn">重新上传</button>
+              <button type="button" class="btn btn-sm btn-outline active" id="toggleLabelsBtn">隐藏标签</button>
+              <button type="button" class="btn btn-sm btn-outline" id="toggleBoxesBtn">查看原图</button>
+              <button type="button" class="btn btn-sm btn-primary" id="downloadPngBtn" disabled>下载标注图 (PNG)</button>
+            </div>
+          </div>
+
+          <div class="canvas-viewport" id="canvasViewport">
+            <canvas id="resultCanvas"></canvas>
+            <div class="loading-overlay" id="loadingOverlay" hidden>
+              <div class="spinner"></div>
+              <span>正在执行交通标志检测...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="error-banner" id="errorBanner" hidden></div>
+    </section>
+
+    <!-- 右侧：统计指标 + 检测结果卡片 -->
+    <aside class="results-column">
+      <div class="card kpi-card">
+        <div class="kpi-grid">
+          <div class="kpi-item">
+            <span class="kpi-label">检出总数</span>
+            <strong class="kpi-value" id="kpiTotal">—</strong>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-label">模型推理耗时 / FPS</span>
+            <strong class="kpi-value" id="kpiTiming">—</strong>
+          </div>
+          <div class="kpi-item kpi-categories">
+            <span class="kpi-label">类别分布</span>
+            <div class="cat-badges">
+              <span class="cat-badge cat-indicating">指示 <b id="kpiIndicating">0</b></span>
+              <span class="cat-badge cat-warning">警告 <b id="kpiWarning">0</b></span>
+              <span class="cat-badge cat-prohibitory">禁令 <b id="kpiProhibitory">0</b></span>
+            </div>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-label">小目标（&lt; 32 px）</span>
+            <strong class="kpi-value" id="kpiSmall">—</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="card results-card">
+        <div class="results-header">
+          <h3>识别结果与交规解析</h3>
+          <span class="results-sub" id="resultsSubText">等待上传图片</span>
+        </div>
+
+        <div class="results-empty" id="resultsEmpty">
+          <p>上传道路图片或点击左侧“内置街景示例”后，系统将自动框出全部交通标志并展示：</p>
+          <ul>
+            <li>标志中文名称、TT100K 类别代号与置信度</li>
+            <li>指示 / 警告 / 禁令分类与对应交规驾驶提示</li>
+            <li>小目标局部裁剪放大图与像素尺寸标注</li>
+          </ul>
+        </div>
+
+        <div class="results-list" id="resultsList" hidden></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 45 类支持目录弹窗 -->
+  <div class="modal-backdrop" id="catalogModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="catalogModalTitle">
+      <div class="modal-header">
+        <div>
+          <h3 id="catalogModalTitle">TT100K-45 支持识别交通标志目录（共 45 类）</h3>
+          <p>按国家道路交通标志分为指示标志（8 类）、警告标志（6 类）与禁令标志（31 类）</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline" id="closeCatalogBtn">关闭</button>
+      </div>
+      <div class="modal-body" id="catalogModalBody"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
